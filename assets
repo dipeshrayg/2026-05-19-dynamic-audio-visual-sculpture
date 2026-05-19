@@ -1,0 +1,11 @@
+This directory will contain the necessary sound and visual assets used by the project.
+
+Contents:
+1. `sounds/` - Contains sound samples or resources for audio synthesis.
+2. `images/` - If needed, stores visual assets or textures for the project.
+
+Details:
+- Sound samples can be used for generating rich audio layers.
+- Visual assets may include gradient textures or patterns to enhance the generative art visuals.
+
+Note: Ensure the files inside `assets/` are properly referenced in the codebase, including correct paths for dynamic loading if necessary.
