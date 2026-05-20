@@ -19,10 +19,26 @@ document.addEventListener("DOMContentLoaded", () => {
     colorHue: 0
   };
 
-  // Initialize Audio
+  // Set canvas dimensions once — never resize inside the draw loop
+  function resizeCanvas() {
+    const w = canvas.parentElement.clientWidth || 800;
+    const h = Math.round(w * 0.6);
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+  }
+  resizeCanvas();
+  window.addEventListener("resize", () => { resizeCanvas(); renderVisuals(); });
+
+  // Initialize Audio — always creates a fresh oscillator+gain pair
   function initAudio() {
     if (!audioContext) {
       audioContext = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    // Resume suspended context (browser autoplay policy)
+    if (audioContext.state === "suspended") {
+      audioContext.resume();
     }
     oscillator = audioContext.createOscillator();
     gainNode = audioContext.createGain();
@@ -37,9 +53,8 @@ document.addEventListener("DOMContentLoaded", () => {
   // Start/Stop Audio
   function togglePlayback() {
     if (!isPlaying) {
-      if (!audioContext) {
-        initAudio();
-      }
+      // Always create a fresh oscillator — stopped nodes cannot be restarted
+      initAudio();
       oscillator.start();
       isPlaying = true;
       playButton.textContent = "Pause";
@@ -47,6 +62,7 @@ document.addEventListener("DOMContentLoaded", () => {
     } else {
       oscillator.stop();
       oscillator = null;
+      gainNode = null;
       isPlaying = false;
       playButton.textContent = "Play";
       cancelAnimationFrame(animationFrameId);
@@ -55,6 +71,16 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // Reset Parameters
   function resetParameters() {
+    // Stop audio if playing
+    if (isPlaying) {
+      oscillator.stop();
+      oscillator = null;
+      gainNode = null;
+      isPlaying = false;
+      playButton.textContent = "Play";
+      cancelAnimationFrame(animationFrameId);
+    }
+
     state.frequency = 440;
     state.amplitude = 0.5;
     state.colorHue = 0;
@@ -62,42 +88,40 @@ document.addEventListener("DOMContentLoaded", () => {
     frequencyInput.value = state.frequency;
     amplitudeInput.value = state.amplitude;
 
-    updateAudioParameters();
-    renderVisuals(); // Trigger a visual update on reset
+    renderVisuals();
   }
 
   function updateAudioParameters() {
-    if (oscillator) {
+    if (oscillator && audioContext) {
       oscillator.frequency.setValueAtTime(state.frequency, audioContext.currentTime);
     }
-    if (gainNode) {
+    if (gainNode && audioContext) {
       gainNode.gain.setValueAtTime(state.amplitude, audioContext.currentTime);
     }
   }
 
-  // Render Visuals
+  // Render Visuals — never touches canvas.width/height
   function renderVisuals() {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    const w = canvas.width;
+    const h = canvas.height;
 
-    // Ensure canvas dimensions are set
-    canvas.width = canvas.offsetWidth;
-    canvas.height = canvas.offsetHeight;
+    ctx.clearRect(0, 0, w, h);
 
     state.colorHue = (state.colorHue + 1) % 360;
-    const gradient = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
+    const gradient = ctx.createLinearGradient(0, 0, w, h);
     gradient.addColorStop(0, `hsl(${state.colorHue}, 100%, 50%)`);
     gradient.addColorStop(1, `hsl(${(state.colorHue + 120) % 360}, 100%, 50%)`);
 
     ctx.fillStyle = gradient;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillRect(0, 0, w, h);
 
-    const amplitudeFactor = state.amplitude * canvas.height / 2;
-    const frequencyFactor = (canvas.width / state.frequency) * 10;
+    const amplitudeFactor = state.amplitude * h / 2;
+    const frequencyFactor = (w / state.frequency) * 10;
 
     ctx.beginPath();
-    for (let x = 0; x < canvas.width; x++) {
-      const y = canvas.height / 2 + Math.sin(x / frequencyFactor) * amplitudeFactor;
-      ctx.lineTo(x, y);
+    for (let x = 0; x < w; x++) {
+      const y = h / 2 + Math.sin(x / frequencyFactor) * amplitudeFactor;
+      x === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
     }
     ctx.strokeStyle = `hsl(${(state.colorHue + 240) % 360}, 100%, 50%)`;
     ctx.lineWidth = 2;
@@ -106,6 +130,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // Animation Loop
   function startVisualLoop() {
+    cancelAnimationFrame(animationFrameId);
     function loop() {
       renderVisuals();
       animationFrameId = requestAnimationFrame(loop);
@@ -115,24 +140,20 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // Event Listeners
   playButton.addEventListener("click", togglePlayback);
-
-  resetButton.addEventListener("click", () => {
-    resetParameters();
-    renderVisuals();
-  });
+  resetButton.addEventListener("click", resetParameters);
 
   frequencyInput.addEventListener("input", (e) => {
     state.frequency = parseFloat(e.target.value);
     updateAudioParameters();
-    renderVisuals(); // Trigger visual update on frequency change
+    if (!isPlaying) renderVisuals();
   });
 
   amplitudeInput.addEventListener("input", (e) => {
     state.amplitude = parseFloat(e.target.value);
     updateAudioParameters();
-    renderVisuals(); // Trigger visual update on amplitude change
+    if (!isPlaying) renderVisuals();
   });
 
-  // Initial Rendering
+  // Initial Rendering — draw immediately on load
   renderVisuals();
 });
